@@ -4,6 +4,9 @@ Uses LangChain to create a SQL agent that queries Supabase via API.
 """
 import os
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 import pandas as pd
 from dotenv import load_dotenv
 from supabase import create_client, Client
@@ -142,7 +145,8 @@ class SupabaseSQLDatabase:
                         if isinstance(cnt_data, str): cnt_data = json.loads(cnt_data)
                         if isinstance(cnt_data, list) and len(cnt_data) > 0:
                             row_count = cnt_data[0].get('count') if isinstance(cnt_data[0], dict) else cnt_data[0]
-                except: pass
+                except Exception:
+                    pass  # Row count is optional metadata; failure is non-fatal
                 
                 schema_dict['tables'][table_name] = {
                     'columns': columns,
@@ -152,7 +156,7 @@ class SupabaseSQLDatabase:
                 }
             return schema_dict
         except Exception as e:
-            print(f"Error getting schema: {e}")
+            logger.error("Error getting schema: %s", e, exc_info=True)
             return {'tables': {}, 'relationships': []}
             
     def get_table_info(self, table_names: list = None) -> str:
@@ -196,11 +200,12 @@ def execute_query(query: str) -> tuple[str, pd.DataFrame, str, dict]:
             if isinstance(data, dict) and 'error' in data:
                 return "Error", pd.DataFrame(), data['error'].get('message', 'Unknown Error'), debug_info
             if isinstance(data, str):
-                try: 
+                try:
                     data = json.loads(data)
                     if isinstance(data, dict) and 'error' in data:
                         return "Error", pd.DataFrame(), data['error'].get('message'), debug_info
-                except: pass
+                except json.JSONDecodeError:
+                    pass  # Continue with string data
 
             # Convert to DF
             if isinstance(data, list) and len(data) > 0:
@@ -247,7 +252,8 @@ def query_agent(natural_language_query: str) -> tuple[str, pd.DataFrame, str, st
             valid_tables = [t for t in ident.get('tables', []) if t in available_tables]
         else:
             valid_tables = []
-    except:
+    except (json.JSONDecodeError, KeyError) as e:
+        logger.warning("Could not parse table identification response: %s", e)
         valid_tables = []
         
     if not valid_tables:
