@@ -2,7 +2,10 @@
 Visualization Engine - Intelligent plotting using LLM-driven configuration.
 """
 import json
+import logging
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 import plotly.express as px
 import plotly.graph_objects as go
 from langchain_groq import ChatGroq
@@ -97,7 +100,7 @@ def get_visualization_config(df: pd.DataFrame, query: str) -> dict:
         config = json.loads(content)
         return config
     except Exception as e:
-        print(f"Visualization Agent Error: {e}")
+        logger.error("Visualization Agent Error: %s", e, exc_info=True)
         
         numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
         cat_cols = df.select_dtypes(include=['object', 'category']).columns.tolist()
@@ -145,8 +148,8 @@ def create_visualization(df: pd.DataFrame, query: str) -> go.Figure:
             if x_col:
                 try:
                     df_display = df_display.sort_values(by=x_col)
-                except:
-                    pass
+                except (ValueError, KeyError, TypeError):
+                    pass  # Sort optional; continue with unsorted data
             
             fig = px.line(
                 df_display, 
@@ -224,8 +227,8 @@ def create_visualization(df: pd.DataFrame, query: str) -> go.Figure:
                 )
             )
             
-    except Exception as e:  
-        print(f"Plotting Error: {e}")
+    except Exception as e:
+        logger.error("Plotting Error: %s", e, exc_info=True)
         return None
 
     return fig
